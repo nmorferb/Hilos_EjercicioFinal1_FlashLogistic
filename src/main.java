@@ -5,15 +5,13 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public class main {
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws InterruptedException {
 
-        // Recursos compartidos
         ZonaDeCarga zona = new ZonaDeCarga();
 
         Semaphore impresoras = new Semaphore(2);
 
         AtomicInteger generadorIds = new AtomicInteger(0);
-
         AtomicInteger procesados = new AtomicInteger(0);
 
         ConcurrentHashMap<Integer, Pedido> registro =
@@ -22,7 +20,7 @@ public class main {
         AtomicReference<Double> recaudacion =
                 new AtomicReference<>(0.0);
 
-        // Crear productores
+        // Productores
         Thread productor1 = new Thread(
                 new RecepcionPedidos(zona, generadorIds),
                 "RecepcionPedidos-1"
@@ -33,7 +31,7 @@ public class main {
                 "RecepcionPedidos-2"
         );
 
-        // Crear consumidores
+        // Consumidores
         Thread operario1 = new Thread(
                 new Operario(zona, impresoras, procesados,
                         registro, recaudacion),
@@ -52,25 +50,13 @@ public class main {
                 "Operario-3"
         );
 
-        // Crear monitor
-        MonitorSistema monitor = new MonitorSistema(
-                zona,
-                procesados
-        );
+        // Monitor
+        MonitorSistema monitor = new MonitorSistema(zona, procesados);
 
-        Thread hiloMonitor = new Thread(
-                monitor,
-                "MonitorSistema"
-        );
-
-        // El monitor será un hilo demonio
+        Thread hiloMonitor = new Thread(monitor, "MonitorSistema");
         hiloMonitor.setDaemon(true);
 
-        // INICIO DEL SISTEMA
-        System.out.println("==================================");
-        System.out.println("   FLASHLOGISTICS - BLACK FRIDAY");
-        System.out.println("==================================");
-
+        // Iniciar hilos
         hiloMonitor.start();
 
         operario1.start();
@@ -80,65 +66,47 @@ public class main {
         productor1.start();
         productor2.start();
 
-        try {
+        // Simular caída de red
+        Thread.sleep(4000);
 
-            // Simular caída de red a los 4 segundos
-            Thread.sleep(4000);
+        System.out.println("[MAIN] Simulando caída de red...");
 
-            System.out.println("\n[MAIN] Simulando caída de red...");
+        productor1.interrupt();
 
-            productor1.interrupt();
+        // Esperar a los productores
+        productor1.join();
+        productor2.join();
 
-            // Esperar a que terminen los productores
-            productor1.join();
-            productor2.join();
+        System.out.println("[MAIN] Productores finalizados.");
 
-            System.out.println("\n[MAIN] Todos los productores han terminado.");
+        // Cerrar jornada
+        zona.cerrarJornada();
 
-            // Cerrar recepción y despertar a los operarios
-            zona.cerrarJornada();
+        System.out.println("[MAIN] Cerrando recepción de pedidos.");
 
-            System.out.println("[MAIN] Jornada cerrada. "
-                    + "Los operarios terminarán los pedidos pendientes.");
+        // Esperar a los operarios
+        operario1.join();
+        operario2.join();
+        operario3.join();
 
-            // Esperar a que terminen los operarios
-            operario1.join();
-            operario2.join();
-            operario3.join();
+        // Detener monitor
+        monitor.detenerMonitor();
+        hiloMonitor.interrupt();
+        hiloMonitor.join();
 
-            // Detener el monitor
-            monitor.detenerMonitor();
+        // Informe final
+        System.out.println("\n===== INFORME FINAL =====");
 
-            // Esperar a que termine el monitor
-            hiloMonitor.interrupt();
-            hiloMonitor.join();
+        System.out.println("Pedidos generados: " + generadorIds.get());
 
-            // INFORME FINAL
-            System.out.println("\n==================================");
-            System.out.println("       INFORME FINAL");
-            System.out.println("==================================");
+        System.out.println("Pedidos procesados: " + procesados.get());
 
-            System.out.println("Pedidos generados: "
-                    + generadorIds.get());
+        System.out.println("Pedidos registrados: " + registro.size());
 
-            System.out.println("Pedidos procesados: "
-                    + procesados.get());
+        System.out.printf("Recaudación total: %.2f €%n",
+                recaudacion.get());
 
-            System.out.println("Pedidos registrados: "
-                    + registro.size());
-
-            System.out.printf("Recaudación total: %.2f €%n",
-                    recaudacion.get());
-
-            System.out.println("==================================");
-            System.out.println(" FLASHLOGISTICS: SISTEMA FINALIZADO");
-            System.out.println("==================================");
-
-        } catch (InterruptedException e) {
-
-            System.out.println("[MAIN] El hilo principal ha sido interrumpido.");
-
-            Thread.currentThread().interrupt();
-        }
+        System.out.println("=========================");
     }
 }
+
